@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Environments
+.venv/
+venv/
+env/
+*.env
+
+# Database files (large — download separately, see database/README.md)
+database/*.index
+database/*.parquet
+database/*.npy
+database/*.h5
+
+# Results
+*.tsv
+*.csv
+!example/*.tsv
+!example/*.csv
+
+# Model cache
+.cache/
+*.pt
+*.bin
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Internal maintenance scripts — not for public release
+remove_from_database.py

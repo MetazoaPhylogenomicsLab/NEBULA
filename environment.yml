@@ -1,0 +1,19 @@
+name: nebula
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - pytorch>=2.0.0
+  - pytorch-cuda=12.6   # remove this line if you do not have a GPU
+  - faiss-gpu>=1.7.4    # use faiss-cpu if no GPU: replace with faiss-cpu
+  - pip
+  - pip:
+    - transformers>=4.30.0
+    - sentencepiece>=0.1.99
+    - numpy>=1.24.0
+    - pandas>=2.0.0
+    - pyarrow>=12.0.0
+    - h5py>=3.8.0

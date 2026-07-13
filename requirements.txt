@@ -1,0 +1,11 @@
+# NEBULA dependencies
+# Install with: pip install -r requirements.txt
+# Note: faiss must be installed via conda (see environment.yml)
+
+torch>=2.0.0
+transformers>=4.30.0
+sentencepiece>=0.1.99
+numpy>=1.24.0
+pandas>=2.0.0
+pyarrow>=12.0.0
+h5py>=3.8.0
