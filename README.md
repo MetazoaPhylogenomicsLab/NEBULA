@@ -1,5 +1,9 @@
 # NEBULA
 
+<p align="center">
+  <img src="nebula_logo.png" alt="NEBULA logo" width="300"/>
+</p>
+
 **Nearest-neighbour EmBedding-based search in protein space for Ultra-LArge datasets**
 
 NEBULA is a command-line tool that takes one or more protein sequences as input, encodes them with the [ProtT5](https://github.com/agemagician/ProtTrans) protein language model, and retrieves the most similar proteins from a precomputed reference database of ~95 million eukaryotic proteins spanning ~4,300 genomes. Similarity search is powered by [FAISS](https://github.com/facebookresearch/faiss), enabling fast retrieval in seconds.
