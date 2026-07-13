@@ -115,7 +115,7 @@ Download the database files and place them in the `database/` directory:
 ```
 database/
 ├── metazoa_prot.index           ← FAISS index: ~22.9 M eukaryotic proteins (~88 GB)
-├── metazoa_prot.parquet         ← metadata for metazoa_prot (~678 MB)
+├── metazoa_prot.parquet         ← metadata for metazoa_prot (~1.8 GB)
 ├── GOA_uniprot_2025.index       ← FAISS index: ~121 K UniProt proteins with experimental GO annotations (~475 MB)
 ├── GOA_uniprot_2025.parquet     ← metadata for GOA_uniprot_2025 (~19 MB)
 ├── viridiplantae.index          ← FAISS index: ~17.1 M plant proteins (~66 GB)
@@ -231,7 +231,7 @@ Results are written as a tab-separated values (TSV) file. Each row represents on
 | Column | Description |
 |--------|-------------|
 | `query_id` | Query protein identifier — the part of the FASTA header before the first space. |
-| `hit_protein_id` | Identifier of the matching protein in the NEBULA database. For `metazoa_prot` proteins this is an internal hash; for `GOA_uniprot_2025` proteins this is the UniProt entry name (e.g. `HBB_HUMAN`); for `viridiplantae` / `non_viridiplantae` proteins this is the source transcript/mRNA ID (e.g. `rna-XM_057616715.1`); for `protist` proteins this is the EP-folder-prefixed protein ID (e.g. `EP00002_Diphylleia_rotans_P005639`). |
+| `hit_protein_id` | Identifier of the matching protein in the NEBULA database. For `metazoa_prot` proteins this is an internal MD5 hash; for `GOA_uniprot_2025` proteins this is the UniProt entry name (e.g. `HBB_HUMAN`); for `viridiplantae` / `non_viridiplantae` proteins this is the source transcript/mRNA ID (e.g. `rna-XM_057616715.1`); for `protist` proteins this is the EP-folder-prefixed protein ID (e.g. `EP00002_Diphylleia_rotans_P005639`). |
 | `rank` | Hit rank for this query (1 = most similar, up to `--top-k`). |
 | `cosine_similarity` | Cosine similarity between the query and hit embeddings. Ranges from 0 (unrelated) to 1 (identical). |
 | `hit_phylum` | Taxonomic phylum of the organism the hit protein comes from. Populated for `metazoa_prot` proteins only. |
@@ -241,7 +241,9 @@ Results are written as a tab-separated values (TSV) file. Each row represents on
 | `hit_genome_folder` | Genome folder identifier (e.g. `ASG001`). Populated for `asgard` proteins only. |
 | `hit_dataset` | Source dataset: `metazoa_prot`, `GOA_uniprot_2025`, `viridiplantae`, `non_viridiplantae`, `protist`, or `asgard`. |
 | `hit_uniprot_accession` | UniProt accession number (e.g. `P68871`). Populated for `GOA_uniprot_2025` proteins; empty for other datasets. |
-| `hit_go_terms` | Comma-separated GO term IDs (e.g. `GO:0005829,GO:0005833`). Populated for `GOA_uniprot_2025`, `viridiplantae`, `non_viridiplantae`, and `protist` proteins. |
+| `hit_original_id` | Original transcript or contig ID of the matching protein (e.g. `AAEG1_DN0_c0_g2531_i1.p1`). Populated for `metazoa_prot` proteins only — use this to cross-reference hits back to the source assembly. |
+| `hit_sequence_length` | Length of the matching protein in amino acids. Populated for `metazoa_prot` proteins only. |
+| `hit_go_terms` | Comma-separated GO term IDs (e.g. `GO:0005829,GO:0005833`). Populated for all datasets. For `GOA_uniprot_2025` these are experimentally verified; for all other datasets these are FANTASIA-predicted GO terms. |
 | `hit_go_molecular_function` | Molecular function GO terms, semicolon-separated. Format: `GO:XXXXXXX term name [evidence_code]`. Only for `GOA_uniprot_2025` proteins (full annotation detail with evidence codes is not yet available for plant datasets). |
 | `hit_go_biological_process` | Biological process GO terms, semicolon-separated. Format: `GO:XXXXXXX term name [evidence_code]`. Only for `GOA_uniprot_2025` proteins. |
 | `hit_go_cellular_component` | Cellular component GO terms, semicolon-separated. Format: `GO:XXXXXXX term name [evidence_code]`. Only for `GOA_uniprot_2025` proteins. |
@@ -272,6 +274,8 @@ Filters are written using [pandas eval syntax](https://pandas.pydata.org/docs/re
 |--------|---------------|-------------|
 | `phylum` | `'Chordata'`, `'Arthropoda'`, `'Mollusca'` | Taxonomic phylum (metazoa_prot only) |
 | `species` | `'HUMAN'`, `'DROME'`, `'CAEEL'` | Species code (metazoa_prot and GOA_uniprot_2025) |
+| `original_id` | `'AAEG1_DN0_c0_g2531_i1.p1'` | Original transcript/contig ID (metazoa_prot only) |
+| `sequence_length` | `4887`, `312` | Protein length in amino acids (metazoa_prot only) |
 | `species_folder` | `'Actinidia_eriantha'`, `'Abortiporus_biennis'` | Source species folder name (viridiplantae, non_viridiplantae only) |
 | `ep_folder` | `'EP00002'`, `'EP00973'` | EP-folder identifier for the source protist genome (protist only) |
 | `genome_folder` | `'ASG001'`, `'ASG247'` | Genome folder identifier (asgard only) |
