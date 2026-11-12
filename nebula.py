@@ -4,7 +4,15 @@ NEBULA — Nearest-neighbour EmBedding-based search in protein space for Ultra-L
 
 Usage
 -----
+  # From FASTA (ProtT5 embedding computed on the fly):
   python nebula.py --query proteins.fasta --database database/ --top-k 10 --output results.tsv
+
+  # From pre-computed embeddings (skips ProtT5 inference entirely):
+  python nebula.py --query-embeddings embeddings.npz --database database/ --top-k 10 --output results.tsv
+
+  The .npz file must contain two arrays:
+    ids        : 1-D array of string query identifiers (shape N,)
+    embeddings : 2-D float32 embedding matrix (shape N × 1024), L2-normalised
 
 Optional metadata filtering (pandas eval syntax):
   --filter "phylum == 'Chordata'"
@@ -15,6 +23,7 @@ For GPU acceleration: --device cuda  (or cuda:0, cuda:1, …)
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
 
@@ -29,11 +38,23 @@ def parse_args() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
-    p.add_argument(
+    # --query and --query-embeddings are mutually exclusive; one is required
+    qgroup = p.add_mutually_exclusive_group(required=True)
+    qgroup.add_argument(
         "--query", "-q",
-        required=True,
         metavar="FASTA",
-        help="Input protein FASTA file (single or multi-FASTA).",
+        help="Input protein FASTA file (single or multi-FASTA). ProtT5 embeddings are computed on the fly.",
+    )
+    qgroup.add_argument(
+        "--query-embeddings", "-e",
+        metavar="NPZ",
+        help=(
+            "Pre-computed query embeddings as a NumPy .npz file with two arrays: "
+            "'ids' (1-D string array of query identifiers) and "
+            "'embeddings' (2-D float32 matrix, shape N×1024, L2-normalised). "
+            "Skips ProtT5 inference entirely — useful when query proteins are already "
+            "embedded (e.g. they are members of the reference database)."
+        ),
     )
     p.add_argument(
         "--database", "-d",
@@ -126,74 +147,107 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    t_start = time.perf_counter()
+
+    import numpy as np
 
     # ------------------------------------------------------------------ #
-    # 1. Parse input FASTA
+    # 1. Load query embeddings (from FASTA or pre-computed .npz)
     # ------------------------------------------------------------------ #
-    from src.utils import parse_fasta, sequence_id
+    if args.query_embeddings:
+        # ── Pre-computed embeddings path ──────────────────────────────── #
+        t0 = time.perf_counter()
+        npz_path = Path(args.query_embeddings)
+        print(f"\n[NEBULA] Loading pre-computed embeddings from: {npz_path}", flush=True)
+        data = np.load(npz_path, allow_pickle=True)
+        seq_ids = list(data["ids"].astype(str))
+        emb_matrix = data["embeddings"].astype(np.float32)
+        if emb_matrix.shape[0] != len(seq_ids):
+            sys.exit(
+                f"[ERROR] 'ids' length ({len(seq_ids)}) does not match "
+                f"'embeddings' rows ({emb_matrix.shape[0]})."
+            )
+        query_embeddings = {sid: emb_matrix[i] for i, sid in enumerate(seq_ids)}
+        t_embed = time.perf_counter() - t0
+        print(
+            f"[INFO] {len(seq_ids)} pre-computed embedding(s) loaded "
+            f"(dim={emb_matrix.shape[1]}) in {t_embed:.2f}s — ProtT5 inference skipped.",
+            flush=True,
+        )
 
-    print(f"\n[NEBULA] Reading query sequences from: {args.query}", flush=True)
-    records = list(parse_fasta(args.query))
-    if not records:
-        sys.exit(f"[ERROR] No sequences found in {args.query}.")
+    else:
+        # ── FASTA path: parse → embed with ProtT5 ────────────────────── #
+        from src.utils import parse_fasta, sequence_id
 
-    seq_ids = [sequence_id(hdr) for hdr, _ in records]
-    sequences = [seq for _, seq in records]
-    print(f"[INFO] {len(sequences)} sequence(s) to process.", flush=True)
+        t0 = time.perf_counter()
+        print(f"\n[NEBULA] Reading query sequences from: {args.query}", flush=True)
+        records = list(parse_fasta(args.query))
+        if not records:
+            sys.exit(f"[ERROR] No sequences found in {args.query}.")
 
-    if args.max_seq_length > 0:
-        long_mask = [len(s) > args.max_seq_length for s in sequences]
-        n_long = sum(long_mask)
-        if n_long:
-            if args.long_seq_action == "truncate":
-                print(
-                    f"[INFO] {n_long} sequence(s) exceed {args.max_seq_length} aa and will be "
-                    f"truncated to {args.max_seq_length} aa (--long-seq-action truncate). "
-                    f"Embeddings will reflect only the N-terminal portion.",
-                    flush=True,
-                )
-                sequences = [s[:args.max_seq_length] for s in sequences]
-            else:  # skip
-                print(
-                    f"[INFO] {n_long} sequence(s) exceed {args.max_seq_length} aa and will be "
-                    f"excluded from embedding and results (--long-seq-action skip).",
-                    flush=True,
-                )
-                seq_ids  = [sid for sid, long in zip(seq_ids, long_mask) if not long]
-                sequences = [s   for s,   long in zip(sequences, long_mask) if not long]
-                print(f"[INFO] {len(sequences)} sequence(s) remaining.", flush=True)
+        seq_ids   = [sequence_id(hdr) for hdr, _ in records]
+        sequences = [seq for _, seq in records]
+        print(f"[INFO] {len(sequences)} sequence(s) to process.", flush=True)
+
+        if args.max_seq_length > 0:
+            long_mask = [len(s) > args.max_seq_length for s in sequences]
+            n_long = sum(long_mask)
+            if n_long:
+                if args.long_seq_action == "truncate":
+                    print(
+                        f"[INFO] {n_long} sequence(s) exceed {args.max_seq_length} aa and will be "
+                        f"truncated to {args.max_seq_length} aa (--long-seq-action truncate).",
+                        flush=True,
+                    )
+                    sequences = [s[:args.max_seq_length] for s in sequences]
+                else:
+                    print(
+                        f"[INFO] {n_long} sequence(s) exceed {args.max_seq_length} aa and will be "
+                        f"excluded from embedding and results (--long-seq-action skip).",
+                        flush=True,
+                    )
+                    seq_ids   = [sid for sid, long in zip(seq_ids, long_mask) if not long]
+                    sequences = [s   for s,   long in zip(sequences, long_mask) if not long]
+                    print(f"[INFO] {len(sequences)} sequence(s) remaining.", flush=True)
+        t_parse = time.perf_counter() - t0
+
+        print(f"\n[NEBULA] Step 1/2 — Generating ProtT5 embeddings …", flush=True)
+        from src.embedder import load_model, embed_sequences
+
+        t0 = time.perf_counter()
+        tokenizer, model, device_obj = load_model(device=args.device)
+        t_load = time.perf_counter() - t0
+
+        t0 = time.perf_counter()
+        query_embeddings = embed_sequences(
+            seq_ids=seq_ids,
+            sequences=sequences,
+            tokenizer=tokenizer,
+            model=model,
+            device=device_obj,
+            batch_size=args.embed_batch_size,
+        )
+        t_embed = time.perf_counter() - t0
+        print(f"[TIMING] FASTA parse: {t_parse:.2f}s | model load: {t_load:.2f}s | embedding: {t_embed:.2f}s",
+              flush=True)
+
+        del model, tokenizer
+        try:
+            import torch
+            if device_obj.type == "cuda":
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
 
     # ------------------------------------------------------------------ #
-    # 2. Compute ProtT5 embeddings
+    # 2. FAISS nearest-neighbour search
     # ------------------------------------------------------------------ #
-    print("\n[NEBULA] Step 1/2 — Generating ProtT5 embeddings …", flush=True)
-    from src.embedder import load_model, embed_sequences
-
-    tokenizer, model, device_obj = load_model(device=args.device)
-    query_embeddings = embed_sequences(
-        seq_ids=seq_ids,
-        sequences=sequences,
-        tokenizer=tokenizer,
-        model=model,
-        device=device_obj,
-        batch_size=args.embed_batch_size,
-    )
-
-    # Free GPU memory before loading FAISS index
-    del model, tokenizer
-    try:
-        import torch
-        if device_obj.type == "cuda":
-            torch.cuda.empty_cache()
-    except Exception:
-        pass
-
-    # ------------------------------------------------------------------ #
-    # 3. FAISS nearest-neighbour search
-    # ------------------------------------------------------------------ #
-    print("\n[NEBULA] Step 2/2 — Searching reference database …", flush=True)
+    n_queries = len(seq_ids)
+    step_label = "Step 1/1" if args.query_embeddings else "Step 2/2"
+    print(f"\n[NEBULA] {step_label} — Searching reference database …", flush=True)
     from src.searcher import search
 
+    t0 = time.perf_counter()
     results_df = search(
         query_embeddings=query_embeddings,
         db_dir=args.database,
@@ -201,14 +255,23 @@ def main() -> None:
         batch_size=args.search_batch_size,
         filter_expr=args.filter_expr,
     )
+    t_search = time.perf_counter() - t0
+    print(f"[TIMING] FAISS search: {t_search:.2f}s ({t_search/n_queries*1000:.1f}ms per query)",
+          flush=True)
 
     # ------------------------------------------------------------------ #
-    # 4. Save results
+    # 3. Save results
     # ------------------------------------------------------------------ #
+    t0 = time.perf_counter()
     out_path = Path(args.output)
     results_df.to_csv(out_path, sep="\t", index=False)
+    t_write = time.perf_counter() - t0
+
+    t_total = time.perf_counter() - t_start
     print(f"\n[NEBULA] Done. Results written to: {out_path}", flush=True)
-    print(f"         {len(results_df):,} hit(s) for {len(seq_ids)} quer{'y' if len(seq_ids) == 1 else 'ies'}.")
+    print(f"         {len(results_df):,} hit(s) for {n_queries} quer{'y' if n_queries == 1 else 'ies'}.")
+    print(f"[TIMING] Write: {t_write:.2f}s | Total wall time: {t_total:.2f}s "
+          f"({t_total/60:.1f}min)", flush=True)
 
 
 if __name__ == "__main__":

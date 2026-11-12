@@ -32,16 +32,16 @@ Output (in --database directory):
 
 Usage — protist dataset:
     python batch_add_protist_dir.py \\
-        --input-dir /media/disk2/belen/ \\
-        --database  /media/disk2/belen/NEBULA/database \\
+        --input-dir /path/to/protist_proteins \\
+        --database  /path/to/NEBULA/database \\
         --dataset   protist \\
         --subdir-prefix proteins_ \\
         --genome-prefix EP
 
 Usage — asgard dataset:
     python batch_add_protist_dir.py \\
-        --input-dir /media/disk2/belen/asgard \\
-        --database  /media/disk2/belen/NEBULA/database \\
+        --input-dir /path/to/asgard \\
+        --database  /path/to/NEBULA/database \\
         --dataset   asgard \\
         --subdir-prefix output \\
         --genome-prefix ASG

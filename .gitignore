@@ -40,3 +40,6 @@ Thumbs.db
 
 # Internal maintenance scripts — not for public release
 remove_from_database.py
+
+# Internal maintenance scripts — not for public release
+enrich_metazoa_metadata.py

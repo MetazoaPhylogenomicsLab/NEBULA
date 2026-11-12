@@ -28,13 +28,13 @@ Metadata can be enriched later with phylum, taxonomy, etc. by joining on protein
 Usage
 -----
 python batch_add_species_dir.py \\
-    --input-dir /media/disk2/belen/plant_embeddings/viridiplantae_species \\
-    --database  /media/disk2/belen/NEBULA/database \\
+    --input-dir /path/to/viridiplantae_species \\
+    --database  /path/to/NEBULA/database \\
     --dataset   viridiplantae
 
 python batch_add_species_dir.py \\
-    --input-dir /media/disk2/belen/plant_embeddings/non_viridi_species \\
-    --database  /media/disk2/belen/NEBULA/database \\
+    --input-dir /path/to/non_viridi_species \\
+    --database  /path/to/NEBULA/database \\
     --dataset   non_viridi
 """
 

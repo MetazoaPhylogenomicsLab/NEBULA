@@ -6,7 +6,7 @@
 
 **Nearest-neighbour EmBedding-based search in protein space for Ultra-LArge datasets**
 
-NEBULA is a command-line tool that takes one or more protein sequences as input, encodes them with the [ProtT5](https://github.com/agemagician/ProtTrans) protein language model, and retrieves the most similar proteins from a precomputed reference database of ~95 million eukaryotic proteins spanning ~4,300 genomes. Similarity search is powered by [FAISS](https://github.com/facebookresearch/faiss), enabling fast retrieval in seconds.
+NEBULA is a command-line tool that takes one or more protein sequences as input, encodes them with the [ProtT5](https://github.com/agemagician/ProtTrans) protein language model, and retrieves the most similar proteins from a precomputed reference database of ~86.6 million proteins from six datasets (metazoa, plants, non-plant eukaryotes, protists, Asgard archaea and UniProt proteins with experimental GO annotations). Similarity search is powered by [FAISS](https://github.com/facebookresearch/faiss), enabling fast retrieval in seconds.
 
 Think of it as a BLAST-like tool that operates in embedding space rather than sequence space — it can find functionally or evolutionarily related proteins even when sequence similarity is too low for traditional alignment methods.
 
@@ -129,7 +129,7 @@ database/
 └── README.md
 ```
 
-> **Download link:** *(URL to be added — check database/README.md or the project website)*
+> **Download link:** *(URL to be added once the database is publicly hosted — see database/README.md)*
 
 Once downloaded, verify the files are in place:
 
@@ -166,14 +166,26 @@ On first run, the ProtT5 model (~5–6 GB) is downloaded automatically from Hugg
 ## Full usage — nebula.py
 
 ```
+# From FASTA (ProtT5 embeddings computed on the fly):
 python nebula.py --query <FASTA> --database <DIR> [options]
+
+# From pre-computed embeddings (skips ProtT5 inference entirely):
+python nebula.py --query-embeddings <NPZ> --database <DIR> [options]
 ```
 
-### Required arguments
+`--query` and `--query-embeddings` are mutually exclusive; exactly one is required.
+
+### Query input (mutually exclusive)
 
 | Argument | Short | Description |
 |----------|-------|-------------|
-| `--query` | `-q` | Input protein FASTA file. Can be a single sequence or a multi-FASTA with any number of sequences. |
+| `--query` | `-q` | Input protein FASTA file (single or multi-FASTA). ProtT5 embeddings are computed on the fly. |
+| `--query-embeddings` | `-e` | Pre-computed query embeddings as a NumPy `.npz` file. Must contain two arrays: `ids` (1-D string array of query identifiers) and `embeddings` (2-D `float32` matrix, shape `N × 1024`, L2-normalised). Skips ProtT5 inference entirely — useful when query proteins are already embedded (e.g. they are members of the reference database). |
+
+### Required argument
+
+| Argument | Short | Description |
+|----------|-------|-------------|
 | `--database` | `-d` | Path to the directory containing the database files (`*.index` + `*.parquet` pairs). |
 
 ### Optional arguments
@@ -183,10 +195,10 @@ python nebula.py --query <FASTA> --database <DIR> [options]
 | `--top-k` | `-k` | `10` | Number of nearest neighbours to retrieve per query sequence. |
 | `--output` | `-o` | `nebula_results.tsv` | Path for the output TSV file. |
 | `--filter` | `-f` | — | Metadata filter expression (see [Metadata filtering](#metadata-filtering)). |
-| `--device` | | `cpu` | Device for ProtT5 inference: `cpu`, `cuda` (any GPU), or `cuda:0` / `cuda:1` for a specific GPU. |
-| `--embed-batch-size` | | `4` | Maximum number of sequences per forward pass. Sequences are sorted by length and grouped by a residue budget before batching, so this is a ceiling — long sequences automatically form smaller groups. The default of 4 is safe for 12 GB VRAM. Increase to 8–16 if you have >24 GB VRAM. |
-| `--max-seq-length` | | `0` | Length threshold in amino acids for long-sequence handling (0 = disabled). On a 12 GB GPU, sequences longer than ~3,000 aa can cause CUDA out-of-memory errors. Use together with `--long-seq-action`. |
-| `--long-seq-action` | | `truncate` | What to do with sequences that exceed `--max-seq-length`. `truncate`: keep the first N amino acids and embed the shortened sequence (result reflects the N-terminal portion only). `skip`: exclude the sequence entirely — it will not appear in the output. Has no effect if `--max-seq-length` is not set. |
+| `--device` | | `cpu` | Device for ProtT5 inference: `cpu`, `cuda` (any GPU), or `cuda:0` / `cuda:1` for a specific GPU. Ignored when `--query-embeddings` is used. |
+| `--embed-batch-size` | | `4` | Maximum number of sequences per forward pass. Sequences are sorted by length and grouped by a residue budget before batching, so this is a ceiling — long sequences automatically form smaller groups. The default of 4 is safe for 12 GB VRAM. Increase to 8–16 if you have >24 GB VRAM. Ignored when `--query-embeddings` is used. |
+| `--max-seq-length` | | `0` | Length threshold in amino acids for long-sequence handling (0 = disabled). On a 12 GB GPU, sequences longer than ~3,000 aa can cause CUDA out-of-memory errors. Use together with `--long-seq-action`. Ignored when `--query-embeddings` is used. |
+| `--long-seq-action` | | `truncate` | What to do with sequences that exceed `--max-seq-length`. `truncate`: keep the first N amino acids and embed the shortened sequence (result reflects the N-terminal portion only). `skip`: exclude the sequence entirely — it will not appear in the output. Has no effect if `--max-seq-length` is not set. Ignored when `--query-embeddings` is used. |
 | `--search-batch-size` | | `256` | Number of query vectors sent to FAISS per batch. |
 
 ### Examples
