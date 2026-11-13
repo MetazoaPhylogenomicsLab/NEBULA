@@ -1,7 +1,7 @@
 # NEBULA Database
 
 This directory must contain the NEBULA reference database files before running a search.
-The database is **not** included in the repository because of its size (~335 GB in total).
+The database is **not** included in the repository because of its size (~358 GB in total, 334 GiB).
 
 ## Required files
 
