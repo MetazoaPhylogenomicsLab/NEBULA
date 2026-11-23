@@ -18,6 +18,7 @@ Think of it as a BLAST-like tool that operates in embedding space rather than se
 2. [Installation](#installation)
 3. [Download the database](#download-the-database)
 4. [Quick start](#quick-start)
+   - [Preparing the input FASTA](#preparing-the-input-fasta)
 5. [Full usage — nebula.py](#full-usage--nebulapy)
 6. [Output format](#output-format)
 7. [Metadata filtering](#metadata-filtering)
@@ -160,6 +161,21 @@ This will:
 3. Write results to `results.tsv`
 
 On first run, the ProtT5 model (~5–6 GB) is downloaded automatically from HuggingFace. This only happens once; the model is cached locally for subsequent runs.
+
+---
+
+### Preparing the input FASTA
+
+**Query FASTA files must not contain the stop-codon symbol `*` anywhere** (many proteome files end every sequence with `*`). ProtT5 does not know this symbol: its tokenizer turns it into an unknown token, which changes the embedding. In a test on 10 proteins, the cosine similarity between the embedding of a sequence with a trailing `*` and the stored database vector of the same protein was 0.995, against 1.000 when the `*` was removed. The same applies to sequences that you add to the database with `add_seqs_to_database.py`.
+
+Remove the symbol with the filter script before running NEBULA:
+
+```bash
+python clean_fasta.py --input proteins.faa --output proteins_clean.faa
+python nebula.py --query proteins_clean.faa --database database/ --top-k 10 --output results.tsv
+```
+
+`clean_fasta.py` copies the headers unchanged, deletes every `*` from the sequences (gzip input is read directly), drops records that are empty after cleaning and prints a summary. A `*` inside a sequence (an internal stop codon) is deleted as well, which joins the residues on both sides; the summary reports how many records had one, so that you can check them. The example file `example/example.fasta` already has no `*`.
 
 ---
 
@@ -372,7 +388,7 @@ Input FASTA
     Each protein → mean-pooled per-residue representation → 1024-dim vector.
 
     Preprocessing: ambiguous residues {U, Z, O, B} are replaced with X before
-    tokenisation. This is compatible with the bio-embeddings tool used to build
+    tokenisation. The input FASTA must not contain '*' (see "Preparing the input FASTA"). This is compatible with the bio-embeddings tool used to build
     the reference database vectors.
     │
     ▼
