@@ -687,7 +687,13 @@ Or pass `--delete-original` to do this automatically. Use `--dry-run` to preview
 
 If you use NEBULA in your research, please cite:
 
-> NEBULA: fast nearest-neighbour search across protein language model embedding space for biodiversity genomics resources. *(manuscript in preparation)*
+> NEBULA: navigating protein embedding space across the eukaryote tree of life. *(manuscript in preparation)*
+
+Belén Carbonetto<sup>1</sup>, Daniela Burnes<sup>1</sup>, Hafssa El Hany Milada<sup>1</sup>, Íñigo de Martín-Agirre<sup>2</sup>, Ana Rojas<sup>3</sup>, Aureliano Bombarely<sup>2</sup> & Rosa Fernández<sup>1</sup>
+
+<sup>1</sup> Metazoa Phylogenomics & Genome Evolution Lab, Institute of Evolutionary Biology (CSIC-UPF), Barcelona<br>
+<sup>2</sup> Institute of Molecular and Cellular Plant Biology (CSIC-UV), Valencia<br>
+<sup>3</sup> Andalusian Center for Developmental Biology (CSIC-UPO), Seville
 
 ---
 
