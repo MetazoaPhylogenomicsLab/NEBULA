@@ -30,6 +30,10 @@ Output (in --database directory):
     {dataset}.index    ← FAISS flat inner-product index (float32, L2-normalised)
     {dataset}.parquet  ← metadata: protein_id, genome_folder, go_terms, dataset
 
+Repeated protein IDs: a protein is skipped only if the same protein ID was already added for the SAME genome
+folder (a duplicate within one genome). The same ID in different genomes is kept, because identical conserved
+sequences occur in several genomes and each genome is a separate proteome.
+
 Usage — protist dataset:
     python batch_add_protist_dir.py \\
         --input-dir /path/to/protist_proteins \\
@@ -186,11 +190,13 @@ def main() -> None:
     # ------------------------------------------------------------------ #
     # 2. Resume: load existing protein IDs to skip
     # ------------------------------------------------------------------ #
-    existing_ids: set[str] = set()
+    existing_ids: set[tuple[str, str]] = set()   # (genome folder, protein_id)
     if args.resume and meta_path.is_file():
         print(f"[INFO] Resuming — loading existing protein IDs from {meta_path} …", flush=True)
         existing_df = pd.read_parquet(meta_path)
-        existing_ids = set(existing_df["protein_id"].astype(str))
+        folder_col = next((c for c in ("genome_folder", "ep_folder") if c in existing_df.columns), None)
+        folders = existing_df[folder_col].astype(str) if folder_col else [""] * len(existing_df)
+        existing_ids = set(zip(folders, existing_df["protein_id"].astype(str)))
         print(f"[INFO] {len(existing_ids):,} proteins already in dataset.", flush=True)
         del existing_df
 
@@ -247,7 +253,7 @@ def main() -> None:
                 attrs = dict(h5f[h5_key].attrs)
                 protein_id = str(attrs.get("original_id", h5_key))
 
-                if protein_id in existing_ids:
+                if (genome_id, protein_id) in existing_ids:
                     n_skipped += 1
                     continue
 
@@ -262,7 +268,7 @@ def main() -> None:
                     "dataset": args.dataset,
                 })
 
-                existing_ids.add(protein_id)
+                existing_ids.add((genome_id, protein_id))
                 n_added += 1
 
                 if buffer_size >= args.batch_size:

@@ -25,6 +25,10 @@ Output (in --database directory):
 
 Metadata can be enriched later with phylum, taxonomy, etc. by joining on protein_id.
 
+Repeated protein IDs: a protein is skipped only if the same protein ID was already added for the SAME species
+folder (a duplicate within one species). The same ID in different species is kept, because identical conserved
+sequences occur in several species and each species is a separate proteome.
+
 Usage
 -----
 python batch_add_species_dir.py \\
@@ -149,11 +153,13 @@ def main() -> None:
     # ------------------------------------------------------------------ #
     # 2. Resume: load existing IDs to skip
     # ------------------------------------------------------------------ #
-    existing_ids: set[str] = set()
+    existing_ids: set[tuple[str, str]] = set()   # (species/genome folder, protein_id)
     if args.resume and meta_path.is_file():
         print(f"[INFO] Resuming — loading existing protein IDs from {meta_path} …", flush=True)
         existing_df = pd.read_parquet(meta_path)
-        existing_ids = set(existing_df["protein_id"].astype(str))
+        folder_col = next((c for c in ("species_folder", "genome_folder", "ep_folder") if c in existing_df.columns), None)
+        folders = existing_df[folder_col].astype(str) if folder_col else [""] * len(existing_df)
+        existing_ids = set(zip(folders, existing_df["protein_id"].astype(str)))
         print(f"[INFO] {len(existing_ids):,} proteins already in dataset.", flush=True)
         del existing_df
 
@@ -209,7 +215,7 @@ def main() -> None:
                 attrs = dict(h5f[h5_key].attrs)
                 protein_id = str(attrs.get("original_id", h5_key))
 
-                if protein_id in existing_ids:
+                if (sp_dir.name, protein_id) in existing_ids:
                     n_skipped += 1
                     continue
 
@@ -224,7 +230,7 @@ def main() -> None:
                     "dataset": args.dataset,
                 })
 
-                existing_ids.add(protein_id)
+                existing_ids.add((sp_dir.name, protein_id))
                 n_added += 1
 
                 if buffer_size >= args.batch_size:

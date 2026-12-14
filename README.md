@@ -682,7 +682,7 @@ input_dir/
 |----------|---------|-------------|
 | `--batch-size` | `500000` | Number of vectors added to the FAISS index per batch. |
 | `--skip-go` | off | Skip loading `*_GOs_merged.tsv` files even if present. |
-| `--resume` | off | If `{dataset}.parquet` already exists, skip species already present and append the rest. Requires reloading the existing index into RAM. |
+| `--resume` | off | If `{dataset}.parquet` already exists, skip species already present and append the rest (a protein is skipped only if the same protein ID was already added for the same species or genome; the same ID in different species is kept). Requires reloading the existing index into RAM. |
 
 Output metadata columns: `protein_id`, `species_folder`, `go_terms`, `dataset`. No phylum/taxonomy columns are added — if you don't have that metadata yet, add it later by joining a separate metadata table on `protein_id` or `species_folder`.
 
