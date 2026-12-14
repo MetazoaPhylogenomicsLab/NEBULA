@@ -75,6 +75,25 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     p.add_argument(
+        "--save-hit-embeddings",
+        metavar="FILE",
+        help=(
+            "Also write the embeddings (the L2-normalised index vectors) of the hits to FILE, "
+            "aligned with the hit table. Format: see --embeddings-format."
+        ),
+    )
+    p.add_argument(
+        "--embeddings-format",
+        choices=["npz", "h5"],
+        default=None,
+        help=(
+            "Format of --save-hit-embeddings: 'npz' (default; arrays 'ids' and 'embeddings' as in "
+            "--query-embeddings, float32, so the file can be used as a query input) or 'h5' (one "
+            "float16 dataset per hit protein, like the NEBULA embedding files). If omitted, a FILE "
+            "ending in .h5/.hdf5 selects 'h5', anything else 'npz'."
+        ),
+    )
+    p.add_argument(
         "--top-k", "-k",
         type=int,
         default=10,
@@ -157,6 +176,18 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     t_start = time.perf_counter()
+
+    emb_fmt = None
+    if args.save_hit_embeddings:
+        from src.hit_embeddings import infer_format
+        emb_fmt = infer_format(args.save_hit_embeddings, args.embeddings_format)
+        if emb_fmt == "h5":
+            try:
+                import h5py  # noqa: F401
+            except ImportError:
+                sys.exit("[ERROR] 'h5py' not found (needed for --embeddings-format h5). Install with: pip install h5py")
+    elif args.embeddings_format:
+        sys.exit("[ERROR] --embeddings-format needs --save-hit-embeddings FILE")
 
     # Validate --datasets before the (slow) model load and embedding step
     datasets = [d.strip() for d in args.datasets.split(",") if d.strip()] if args.datasets else None
@@ -263,7 +294,8 @@ def main() -> None:
     from src.searcher import search
 
     t0 = time.perf_counter()
-    results_df = search(
+    search_out = search(
+        return_vectors=bool(args.save_hit_embeddings),
         query_embeddings=query_embeddings,
         db_dir=args.database,
         top_k=args.top_k,
@@ -272,6 +304,10 @@ def main() -> None:
         datasets=datasets,
     )
     t_search = time.perf_counter() - t0
+    if args.save_hit_embeddings:
+        results_df, hit_vectors, hit_rows = search_out
+    else:
+        results_df = search_out
     print(f"[TIMING] FAISS search: {t_search:.2f}s ({t_search/n_queries*1000:.1f}ms per query)",
           flush=True)
 
@@ -281,6 +317,10 @@ def main() -> None:
     t0 = time.perf_counter()
     out_path = Path(args.output)
     results_df.to_csv(out_path, sep="\t", index=False)
+    if args.save_hit_embeddings and hit_vectors is not None:
+        from src.hit_embeddings import write_hit_embeddings
+        write_hit_embeddings(results_df, hit_vectors, hit_rows, args.save_hit_embeddings, emb_fmt)
+        print(f"[NEBULA] Hit embeddings ({emb_fmt}, {len(results_df):,} x {hit_vectors.shape[1]}) written to: {args.save_hit_embeddings}", flush=True)
     t_write = time.perf_counter() - t0
 
     t_total = time.perf_counter() - t_start

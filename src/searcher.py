@@ -129,6 +129,7 @@ def search(
     batch_size: int = 256,
     filter_expr: str | None = None,
     datasets: list[str] | None = None,
+    return_vectors: bool = False,
 ) -> pd.DataFrame:
     """
     Search query embeddings against all datasets in the NEBULA database.
@@ -149,6 +150,11 @@ def search(
     datasets : list of str or None
         Optional dataset names (file stems, e.g. ["asgard", "protist"]) to search;
         by default every index/parquet pair in db_dir is searched.
+    return_vectors : bool
+        If True, return (df, vectors, rows) instead of df: `vectors` is a float32 array
+        aligned with the rows of df (the L2-normalised index vectors of the hits) and
+        `rows` a DataFrame with columns `_dataset` and `_row` (row of the hit in its
+        dataset). The hit table itself is unchanged.
 
     Returns
     -------
@@ -263,11 +269,27 @@ def search(
                     for col in meta.columns:
                         if col != "protein_id":
                             row[f"hit_{col}"] = hit_meta[col]
+                    if return_vectors:
+                        row["_vec"] = np.asarray(active_index.reconstruct(int(faiss_row)), dtype=np.float32)
+                        row["_row"] = orig_row
+                        row["_dataset"] = dataset_name
                     all_results.append(row)
+
+        if return_vectors:
+            # keep only the best top_k candidates per query so far (stable sort: ties keep
+            # their order, exactly as in the final ranking), so memory stays small
+            by_q: dict = {}
+            for r in all_results:
+                by_q.setdefault(r["query_id"], []).append(r)
+            keep = set()
+            for lst in by_q.values():
+                for r in sorted(lst, key=lambda r: -r["cosine_similarity"])[:top_k]:
+                    keep.add(id(r))
+            all_results = [r for r in all_results if id(r) in keep]   # original order preserved
 
     if not all_results:
         print("[INFO] No results found across all datasets.", flush=True)
-        return pd.DataFrame()
+        return (pd.DataFrame(), None, None) if return_vectors else pd.DataFrame()
 
     df = pd.DataFrame(all_results)
 
@@ -288,8 +310,9 @@ def search(
 
     # Re-order columns: query_id, hit_protein_id, rank, cosine_similarity, then the rest
     fixed = ["query_id", "hit_protein_id", "rank", "cosine_similarity"]
-    rest = [c for c in df.columns if c not in fixed]
-    df = df[fixed + rest].sort_values(["query_id", "rank"]).reset_index(drop=True)
+    extras = [c for c in ("_vec", "_row", "_dataset") if c in df.columns]
+    rest = [c for c in df.columns if c not in fixed and c not in extras]
+    df = df[fixed + rest + extras].sort_values(["query_id", "rank"]).reset_index(drop=True)
 
     # Expand hit_go_annotations (JSON) into three human-readable columns
     # split by GO namespace, then drop the raw JSON column.
@@ -320,5 +343,10 @@ def search(
         df["hit_go_biological_process"] = expanded.apply(lambda x: x[1])
         df["hit_go_cellular_component"] = expanded.apply(lambda x: x[2])
         df.drop(columns=["hit_go_annotations"], inplace=True)
+
+    if return_vectors:
+        vectors = np.stack(df["_vec"].to_numpy()).astype(np.float32, copy=False)
+        rows = df[["_dataset", "_row"]].copy()
+        return df.drop(columns=extras), vectors, rows
 
     return df

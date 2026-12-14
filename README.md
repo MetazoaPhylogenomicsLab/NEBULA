@@ -228,6 +228,8 @@ python nebula.py --query-embeddings <NPZ> --database <DIR> [options]
 | `--output` | `-o` | `nebula_results.tsv` | Path for the output TSV file. |
 | `--filter` | `-f` | — | Metadata filter expression (see [Metadata filtering](#metadata-filtering)). |
 | `--datasets` | | all | Search only these datasets of the database directory: comma-separated dataset names, i.e. the file names in `--database` without extension (for example `--datasets viridiplantae,protist`). Valid names: `metazoa_prot`, `insects_coleoptera`, `insects_diptera`, `insects_hymenoptera`, `insects_lepidoptera`, `insects_others`, `viridiplantae`, `non_viridiplantae`, `protist`, `asgard`, `GOA_uniprot_2025`. The other indexes are never read. An unknown name stops the program immediately and lists the available datasets. |
+| `--save-hit-embeddings` | | — | Also write the embeddings of the hits (the L2-normalised vectors stored in the index) to this file, aligned with the hit table; see [Saving the embeddings of the hits](#saving-the-embeddings-of-the-hits). The TSV is unchanged. |
+| `--embeddings-format` | | `npz` | Layout of `--save-hit-embeddings`: `npz` or `h5`. If omitted, a file ending in `.h5` / `.hdf5` selects `h5`, anything else `npz`. |
 | `--device` | | `cpu` | Device for ProtT5 inference: `cpu`, `cuda` (any GPU), or `cuda:0` / `cuda:1` for a specific GPU. Ignored when `--query-embeddings` is used. |
 | `--embed-batch-size` | | `4` | Maximum number of sequences per forward pass. Sequences are sorted by length and grouped by a residue budget before batching, so this is a ceiling — long sequences automatically form smaller groups. The default of 4 is safe for 12 GB VRAM. Increase to 8–16 if you have >24 GB VRAM. Ignored when `--query-embeddings` is used. |
 | `--max-seq-length` | | `0` | Length threshold in amino acids for long-sequence handling (0 = disabled). On a 12 GB GPU, sequences longer than ~3,000 aa can cause CUDA out-of-memory errors. Use together with `--long-seq-action`. Ignored when `--query-embeddings` is used. |
@@ -308,6 +310,33 @@ sp|P68871|HBB_HUMAN  EP00002_Diphy_P001  4     0.8712                           
 ```
 
 Columns not shown for hits from a given dataset are empty (e.g. `hit_phylum` is only populated for `metazoa_prot`; `hit_go_molecular_function` / `hit_go_biological_process` / `hit_go_cellular_component` are only expanded for `GOA_uniprot_2025`).
+
+---
+
+### Saving the embeddings of the hits
+
+`--save-hit-embeddings FILE` writes the vectors of the hits next to the hit table (the TSV is not changed). The
+vectors are the L2-normalised ones stored in the index. `--embeddings-format` selects the layout:
+
+```bash
+python nebula.py -q my_proteins.fasta -d database/ -k 10 --save-hit-embeddings hit_embeddings.npz
+python nebula.py -q my_proteins.fasta -d database/ -k 10 --save-hit-embeddings hit_embeddings.h5
+```
+
+**`npz` (default)** — same layout as `--query-embeddings`, so the file can be fed back into NEBULA to search with the hits:
+
+| Array | Description |
+|-------|-------------|
+| `ids` | One unique identifier per hit row: `<query_id>\|<rank>\|<hit_protein_id>`. |
+| `embeddings` | `float32` matrix, shape `N × 1024`, L2-normalised. |
+| `query_id`, `rank`, `hit_protein_id`, `cosine_similarity` | The same values as in the TSV, row by row. |
+| `hit_dataset`, `hit_row` | Dataset (file name without extension) and 0-based row of the hit in `{dataset}.index` / `{dataset}.parquet`. |
+
+**`h5`** — same layout as the NEBULA embedding files: one HDF5 dataset per hit protein, `float16`, 1,024 values, with the
+protein identifier in the attribute `original_id`. The key is `<dataset>:<row>` (row as above); a protein retrieved by several
+queries is written once, and its attributes `query_ids`, `ranks` and `cosines` list the queries that retrieved it. The values
+are the normalised index vectors rounded to `float16` (differences below 1e-3), not the unnormalised vectors of the original
+embedding files.
 
 ---
 
