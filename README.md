@@ -6,7 +6,7 @@
 
 **Nearest-neighbour EmBedding-based search in protein space for Ultra-LArge datasets**
 
-NEBULA is a command-line tool that takes one or more protein sequences as input, encodes them with the [ProtT5](https://github.com/agemagician/ProtTrans) protein language model, and retrieves the most similar proteins from a precomputed reference database of ~86.6 million proteins from six datasets (metazoa, plants, non-plant eukaryotes, protists, Asgard archaea and UniProt proteins with experimental GO annotations). Similarity search is powered by [FAISS](https://github.com/facebookresearch/faiss), enabling fast retrieval in seconds.
+NEBULA is a command-line tool that takes one or more protein sequences as input, encodes them with the [ProtT5](https://github.com/agemagician/ProtTrans) protein language model, and retrieves the most similar proteins in the embedding space from a precomputed reference database of ~139 million proteins from 6,063 proteomes in eleven datasets (metazoa, insects, plants, fungi, protists, Asgard archaea and UniProt proteins with experimental GO annotations). Similarity search is powered by [FAISS](https://github.com/facebookresearch/faiss), enabling fast retrieval in seconds.
 
 Think of it as a BLAST-like tool that operates in embedding space rather than sequence space — it can find functionally or evolutionarily related proteins even when sequence similarity is too low for traditional alignment methods.
 
@@ -111,24 +111,40 @@ The database uses a **multi-index architecture**: each dataset is stored as a pa
 (`{dataset}.index` + `{dataset}.parquet`). All pairs are discovered and searched automatically
 when you run NEBULA — no configuration needed.
 
-Download the database files and place them in the `database/` directory:
+Download the database files (22 files, 575.5 GB in total; sizes below are approximate). Place the files in the `database/` directory:
 
 ```
 database/
-├── metazoa_prot.index           ← FAISS index: ~22.9 M eukaryotic proteins (~88 GB)
-├── metazoa_prot.parquet         ← metadata for metazoa_prot (~1.8 GB)
-├── GOA_uniprot_2025.index       ← FAISS index: ~121 K UniProt proteins with experimental GO annotations (~475 MB)
-├── GOA_uniprot_2025.parquet     ← metadata for GOA_uniprot_2025 (~19 MB)
-├── viridiplantae.index          ← FAISS index: ~17.1 M plant proteins (~66 GB)
-├── viridiplantae.parquet        ← metadata for viridiplantae (~486 MB)
-├── non_viridiplantae.index      ← FAISS index: ~23.7 M non-plant eukaryote proteins (~91 GB)
-├── non_viridiplantae.parquet    ← metadata for non_viridiplantae (~658 MB)
-├── protist.index                ← FAISS index: ~21.4 M protist proteins (~82 GB)
-├── protist.parquet              ← metadata for protist (~503 MB)
-├── asgard.index                 ← FAISS index: ~1.4 M Asgard archaeal proteins (~5.3 GB)
-├── asgard.parquet               ← metadata for asgard (~31 MB)
+├── metazoa_prot.index           ← 22.96 M metazoan proteins (~94 GB)
+├── metazoa_prot.parquet         ← metadata (~1.9 GB)
+├── insects_coleoptera.index     ← 7.69 M beetle proteins (~31 GB)
+├── insects_coleoptera.parquet   ← metadata (~0.26 GB)
+├── insects_diptera.index        ← 9.05 M fly and mosquito proteins (~37 GB)
+├── insects_diptera.parquet      ← metadata (~0.32 GB)
+├── insects_hymenoptera.index    ← 5.07 M bee, wasp and ant proteins (~21 GB)
+├── insects_hymenoptera.parquet  ← metadata (~0.19 GB)
+├── insects_lepidoptera.index    ← 20.97 M butterfly and moth proteins (~86 GB)
+├── insects_lepidoptera.parquet  ← metadata (~0.77 GB)
+├── insects_others.index         ← 6.90 M proteins of the remaining insect orders (~28 GB)
+├── insects_others.parquet       ← metadata (~0.23 GB)
+├── viridiplantae.index          ← 20.91 M plant proteins (~86 GB)
+├── viridiplantae.parquet        ← metadata (~0.61 GB)
+├── non_viridiplantae.index      ← 21.23 M fungal proteins (~87 GB)
+├── non_viridiplantae.parquet    ← metadata (~0.62 GB)
+├── protist.index                ← 22.89 M protist proteins (~94 GB)
+├── protist.parquet              ← metadata (~0.57 GB)
+├── asgard.index                 ← 1.37 M Asgard archaeal proteins (~5.6 GB)
+├── asgard.parquet               ← metadata (~0.03 GB)
+├── GOA_uniprot_2025.index       ← 121 K UniProt proteins with experimental GO annotations (~0.5 GB)
+├── GOA_uniprot_2025.parquet     ← metadata (~0.02 GB)
 └── README.md
 ```
+
+NEBULA searches **every** `{dataset}.index` + `{dataset}.parquet` pair it finds in the directory given with
+`--database`. You do not need all eleven datasets, so to search only some of them you can:
+
+1. download only the pairs you need and point `--database` at that directory (or at a folder of symbolic links to them), or
+2. keep all the files in one directory and choose the datasets with `--datasets` (see [Optional arguments](#optional-arguments)).
 
 > **Download link:** *(URL to be added once the database is publicly hosted — see database/README.md)*
 
@@ -202,7 +218,7 @@ python nebula.py --query-embeddings <NPZ> --database <DIR> [options]
 
 | Argument | Short | Description |
 |----------|-------|-------------|
-| `--database` | `-d` | Path to the directory containing the database files (`*.index` + `*.parquet` pairs). |
+| `--database` | `-d` | Path to the directory containing the database files (`*.index` + `*.parquet` pairs). All pairs found in this directory are searched, unless `--datasets` is given. |
 
 ### Optional arguments
 
@@ -211,6 +227,7 @@ python nebula.py --query-embeddings <NPZ> --database <DIR> [options]
 | `--top-k` | `-k` | `10` | Number of nearest neighbours to retrieve per query sequence. |
 | `--output` | `-o` | `nebula_results.tsv` | Path for the output TSV file. |
 | `--filter` | `-f` | — | Metadata filter expression (see [Metadata filtering](#metadata-filtering)). |
+| `--datasets` | | all | Search only these datasets of the database directory: comma-separated dataset names, i.e. the file names in `--database` without extension (for example `--datasets viridiplantae,protist`). Valid names: `metazoa_prot`, `insects_coleoptera`, `insects_diptera`, `insects_hymenoptera`, `insects_lepidoptera`, `insects_others`, `viridiplantae`, `non_viridiplantae`, `protist`, `asgard`, `GOA_uniprot_2025`. The other indexes are never read. An unknown name stops the program immediately and lists the available datasets. |
 | `--device` | | `cpu` | Device for ProtT5 inference: `cpu`, `cuda` (any GPU), or `cuda:0` / `cuda:1` for a specific GPU. Ignored when `--query-embeddings` is used. |
 | `--embed-batch-size` | | `4` | Maximum number of sequences per forward pass. Sequences are sorted by length and grouped by a residue budget before batching, so this is a ceiling — long sequences automatically form smaller groups. The default of 4 is safe for 12 GB VRAM. Increase to 8–16 if you have >24 GB VRAM. Ignored when `--query-embeddings` is used. |
 | `--max-seq-length` | | `0` | Length threshold in amino acids for long-sequence handling (0 = disabled). On a 12 GB GPU, sequences longer than ~3,000 aa can cause CUDA out-of-memory errors. Use together with `--long-seq-action`. Ignored when `--query-embeddings` is used. |
@@ -232,6 +249,11 @@ python nebula.py -q my_proteins.fasta -d database/ --device cuda
 **Save results to a specific file:**
 ```bash
 python nebula.py -q my_proteins.fasta -d database/ -o my_results.tsv
+```
+
+**Search only some datasets (the other indexes are not read):**
+```bash
+python nebula.py -q my_proteins.fasta -d database/ --datasets viridiplantae,protist
 ```
 
 **Filter to only return hits from a specific phylum:**
@@ -265,8 +287,7 @@ Results are written as a tab-separated values (TSV) file. Each row represents on
 | `hit_phylum` | Taxonomic phylum of the organism the hit protein comes from. Populated for `metazoa_prot` proteins only. |
 | `hit_species` | Species code of the organism the hit protein comes from (e.g. `HUMAN`, `MOUSE`, `DROME`). Populated for `metazoa_prot` and `GOA_uniprot_2025`. |
 | `hit_species_folder` | Species folder name as imported from the source directory (e.g. `Actinidia_eriantha`). Populated for `viridiplantae` / `non_viridiplantae` only — a placeholder until proper taxonomy metadata is added. |
-| `hit_ep_folder` | EP-folder identifier for the source protist genome (e.g. `EP00002`). Populated for `protist` proteins only. |
-| `hit_genome_folder` | Genome folder identifier (e.g. `ASG001`). Populated for `asgard` proteins only. |
+| `hit_genome_folder` | Genome (or proteome) folder identifier of the source genome: an EukProt code (e.g. `EP00002`) or a species folder name (e.g. `Babesia_bigemina`) for `protist`; an Asgard genome code (e.g. `ASG001`) for `asgard`; a species folder name (e.g. `Cupido_minimus`) for the insect datasets. Populated for `protist`, `asgard` and the insect datasets only. |
 | `hit_dataset` | Source dataset: `metazoa_prot`, `GOA_uniprot_2025`, `viridiplantae`, `non_viridiplantae`, `protist`, or `asgard`. |
 | `hit_uniprot_accession` | UniProt accession number (e.g. `P68871`). Populated for `GOA_uniprot_2025` proteins; empty for other datasets. |
 | `hit_original_id` | Original transcript or contig ID of the matching protein (e.g. `AAEG1_DN0_c0_g2531_i1.p1`). Populated for `metazoa_prot` proteins only — use this to cross-reference hits back to the source assembly. |
@@ -300,16 +321,18 @@ Filters are written using [pandas eval syntax](https://pandas.pydata.org/docs/re
 
 | Column | Example values | Description |
 |--------|---------------|-------------|
-| `phylum` | `'Chordata'`, `'Arthropoda'`, `'Mollusca'` | Taxonomic phylum (metazoa_prot only) |
-| `species` | `'HUMAN'`, `'DROME'`, `'CAEEL'` | Species code (metazoa_prot and GOA_uniprot_2025) |
-| `original_id` | `'AAEG1_DN0_c0_g2531_i1.p1'` | Original transcript/contig ID (metazoa_prot only) |
-| `sequence_length` | `4887`, `312` | Protein length in amino acids (metazoa_prot only) |
+| `phylum` | `'Chordata'`, `'Arthropoda'`, `'Mollusca'` | Taxonomic phylum (metazoa_prot and the insects_* datasets) |
+| `order` | `'Diptera'`, `'Lepidoptera'` | Taxonomic order (insects_* datasets only) |
+| `family` | `'Acroceridae'`, `'Bombyliidae'` | Taxonomic family (insects_* datasets only) |
+| `ncbi_taxid` | `210248`, `3380438` | NCBI taxonomy ID of the species (insects_* datasets only) |
+| `species` | `'HUMAN'`, `'DROME'`, `'CAEEL'` | Species code (metazoa_prot, GOA_uniprot_2025) or species name, e.g. `'Acrocera orbiculus'` (insects_* datasets) |
+| `original_id` | `'AAEG1_DN0_c0_g2531_i1.p1'` | Original transcript/contig ID (metazoa_prot and the insects_* datasets) |
+| `sequence_length` | `4887`, `312` | Protein length in amino acids (metazoa_prot and the insects_* datasets) |
 | `species_folder` | `'Actinidia_eriantha'`, `'Abortiporus_biennis'` | Source species folder name (viridiplantae, non_viridiplantae only) |
-| `ep_folder` | `'EP00002'`, `'EP00973'` | EP-folder identifier for the source protist genome (protist only) |
-| `genome_folder` | `'ASG001'`, `'ASG247'` | Genome folder identifier (asgard only) |
-| `dataset` | `'metazoa_prot'`, `'GOA_uniprot_2025'`, `'viridiplantae'`, `'non_viridiplantae'`, `'protist'`, `'asgard'` | Source dataset |
+| `genome_folder` | `'EP00002'`, `'Babesia_bigemina'`, `'ASG001'`, `'Cupido_minimus'` | Genome (or proteome) folder identifier: EukProt code or species folder name (protist), Asgard genome code (asgard), species folder name (insect datasets) |
+| `dataset` | `'metazoa_prot'`, `'insects_coleoptera'`, `'insects_diptera'`, `'insects_hymenoptera'`, `'insects_lepidoptera'`, `'insects_others'`, `'viridiplantae'`, `'non_viridiplantae'`, `'protist'`, `'asgard'`, `'GOA_uniprot_2025'` | Source dataset (to search only some datasets use `--datasets`, which is faster than filtering on this column) |
 | `uniprot_accession` | `'P68871'`, `'Q9ESE0'` | UniProt accession (GOA_uniprot_2025 only) |
-| `go_terms` | `'GO:0005829,GO:0005833'` | Comma-separated GO IDs (GOA_uniprot_2025, viridiplantae, non_viridiplantae) |
+| `go_terms` | `'GO:0005829,GO:0005833'` | Comma-separated GO IDs (all datasets; experimental annotations in GOA_uniprot_2025, FANTASIA predictions in the others) |
 | `go_annotations` | JSON string | Internal full annotation store — expanded into readable columns in output (GOA_uniprot_2025 only; not recommended for filtering) |
 
 **Filter examples:**
@@ -327,23 +350,8 @@ Filters are written using [pandas eval syntax](https://pandas.pydata.org/docs/re
 # Hits from several species
 --filter "species in ['HUMAN', 'MOUSE', 'RATNO']"
 
-# Hits from the GOA dataset only (UniProt proteins with experimental GO annotations)
---filter "dataset == 'GOA_uniprot_2025'"
-
-# Hits from the eukaryotic genomes dataset only
---filter "dataset == 'metazoa_prot'"
-
-# Hits from plant proteins only
---filter "dataset == 'viridiplantae'"
-
-# Hits from protist proteins only
---filter "dataset == 'protist'"
-
 # Hits from a specific protist EP folder
---filter "ep_folder == 'EP00002'"
-
-# Hits from Asgard archaeal proteins only
---filter "dataset == 'asgard'"
+--filter "genome_folder == 'EP00002'"
 
 # Hits from a specific Asgard genome
 --filter "genome_folder == 'ASG001'"
@@ -351,6 +359,8 @@ Filters are written using [pandas eval syntax](https://pandas.pydata.org/docs/re
 # Hits from a specific plant species folder
 --filter "species_folder == 'Actinidia_eriantha'"
 ```
+
+> **To search only some whole datasets** (for example only plants and protists) use `--datasets` instead of filtering on the `dataset` column: the indexes of the other datasets are then never read.
 
 > **Note:** Filter values are case-sensitive and must match exactly how they appear in the database. String values must be enclosed in single quotes inside the expression.
 
@@ -367,7 +377,7 @@ When a filter excludes some rows in a dataset, NEBULA builds a restricted sub-in
 | Long sequences — truncate vs skip | `--long-seq-action truncate` (default): keep the first N amino acids and embed the shortened sequence. The result reflects the N-terminal portion only — suitable when relevant domains are likely within the first 5,000 residues, which covers the vast majority of proteins. `--long-seq-action skip`: exclude the sequence entirely from embedding and results. Use this when you prefer no result over a potentially incomplete one. |
 | Persistent GPU memory fragmentation | Set `export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` before running. Reduces OOM errors from memory fragmentation without affecting results. |
 | Many query sequences (> 1,000) | Increase `--search-batch-size` to 512 or 1024 for faster FAISS search. |
-| Searching against a subset of the DB | Use `--filter` to restrict to one dataset (e.g. `--filter "dataset == 'GOA_uniprot_2025'"`). Only that dataset's index is loaded — saves RAM and speeds up search. |
+| Searching against a subset of the DB | Use `--datasets` (e.g. `--datasets GOA_uniprot_2025`). Only those indexes are read — saves RAM and disk reading time (a search of all eleven indexes is limited by reading 575 GB from disk). `--filter "dataset == '...'"` gives the same hits but first reads the metadata of every dataset. |
 | First run is slow | The ProtT5 model (~5–6 GB) is downloaded on first use. Subsequent runs use the local cache. |
 | Gzip-compressed input | NEBULA accepts both plain FASTA and gzip-compressed FASTA (`.gz` / `.gzip`) directly — no need to decompress first. |
 
@@ -605,7 +615,7 @@ python nebula.py -q proteins.fasta -d database/ --filter "dataset == 'GOA_unipro
 python nebula.py -q proteins.fasta -d database/ --filter "dataset == 'metazoa_prot'"
 ```
 
-When a filter targets a specific dataset, NEBULA skips loading the FAISS index for all other datasets — so only the matching dataset's index is ever loaded into RAM.
+When a filter targets a specific dataset, NEBULA skips loading the FAISS index for all other datasets — so only the matching dataset's index is ever loaded into RAM. To select whole datasets, `--datasets` is simpler and cheaper, because the metadata tables of the other datasets are not read either.
 
 ---
 

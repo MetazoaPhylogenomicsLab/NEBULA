@@ -25,12 +25,24 @@ import pandas as pd
 _EPS = 1e-12
 
 
-def _discover_datasets(db_dir: Path) -> list[tuple[Path, Path]]:
+def _discover_datasets(db_dir: Path, datasets: list[str] | None = None) -> list[tuple[Path, Path]]:
     """
     Scan db_dir for *.index files and return matching (index_path, parquet_path)
     pairs. Warns if a .parquet counterpart is missing.
+
+    If `datasets` is given, only those dataset names (file stems, e.g. "asgard")
+    are used; an unknown name stops the program with the list of available datasets.
     """
     index_files = sorted(db_dir.glob("*.index"))
+    if datasets:
+        available = [p.stem for p in index_files]
+        unknown = [d for d in datasets if d not in available]
+        if unknown:
+            sys.exit(
+                f"[ERROR] Unknown dataset(s): {', '.join(unknown)}.\n"
+                f"  Available in {db_dir}: {', '.join(available) if available else '(none)'}"
+            )
+        index_files = [p for p in index_files if p.stem in set(datasets)]
     if not index_files:
         sys.exit(
             f"[ERROR] No *.index files found in {db_dir}.\n"
@@ -116,6 +128,7 @@ def search(
     top_k: int = 10,
     batch_size: int = 256,
     filter_expr: str | None = None,
+    datasets: list[str] | None = None,
 ) -> pd.DataFrame:
     """
     Search query embeddings against all datasets in the NEBULA database.
@@ -133,6 +146,9 @@ def search(
     filter_expr : str or None
         Optional pandas eval expression to pre-filter reference metadata.
         Datasets where no proteins pass the filter are skipped entirely.
+    datasets : list of str or None
+        Optional dataset names (file stems, e.g. ["asgard", "protist"]) to search;
+        by default every index/parquet pair in db_dir is searched.
 
     Returns
     -------
@@ -143,7 +159,7 @@ def search(
     import faiss
 
     db_dir = Path(db_dir)
-    dataset_pairs = _discover_datasets(db_dir)
+    dataset_pairs = _discover_datasets(db_dir, datasets)
 
     # Stack and normalise query embeddings once
     query_ids = list(query_embeddings.keys())

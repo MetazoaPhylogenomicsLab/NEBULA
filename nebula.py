@@ -61,8 +61,17 @@ def parse_args() -> argparse.Namespace:
         required=True,
         metavar="DIR",
         help=(
-            "Path to the NEBULA database directory. Must contain "
-            "global_flat.index and global_flat.parquet."
+            "Path to the NEBULA database directory, containing one or more "
+            "{dataset}.index and {dataset}.parquet pairs."
+        ),
+    )
+    p.add_argument(
+        "--datasets",
+        metavar="NAME[,NAME...]",
+        help=(
+            "Search only these datasets of the database directory (comma-separated file "
+            "names without extension, e.g. --datasets asgard,protist). Default: every "
+            "*.index/*.parquet pair found in --database."
         ),
     )
     p.add_argument(
@@ -148,6 +157,12 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     t_start = time.perf_counter()
+
+    # Validate --datasets before the (slow) model load and embedding step
+    datasets = [d.strip() for d in args.datasets.split(",") if d.strip()] if args.datasets else None
+    if datasets:
+        from src.searcher import _discover_datasets
+        _discover_datasets(Path(args.database), datasets)
 
     import numpy as np
 
@@ -254,6 +269,7 @@ def main() -> None:
         top_k=args.top_k,
         batch_size=args.search_batch_size,
         filter_expr=args.filter_expr,
+        datasets=datasets,
     )
     t_search = time.perf_counter() - t0
     print(f"[TIMING] FAISS search: {t_search:.2f}s ({t_search/n_queries*1000:.1f}ms per query)",
