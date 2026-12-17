@@ -146,7 +146,7 @@ NEBULA searches **every** `{dataset}.index` + `{dataset}.parquet` pair it finds 
 1. download only the pairs you need and point `--database` at that directory (or at a folder of symbolic links to them), or
 2. keep all the files in one directory and choose the datasets with `--datasets` (see [Optional arguments](#optional-arguments)).
 
-> **Download link:** *(URL to be added once the database is publicly hosted — see database/README.md)*
+> **Download:** the database files are hosted on the Hugging Face Hub: <https://huggingface.co/datasets/MetazomicsLab/Nebula_reference>
 
 Once downloaded, verify the files are in place:
 

@@ -30,7 +30,7 @@ The 11 pairs add up to 575.5 GB (535.9 GiB).
 
 ## Download
 
-> **TODO**: add the download URL here (e.g. Zenodo or other storage link) once the database is publicly hosted.
+The database files are hosted on the Hugging Face Hub: <https://huggingface.co/datasets/MetazomicsLab/Nebula_reference>
 
 Place all `*.index` and `*.parquet` files directly in this `database/` directory.
 
