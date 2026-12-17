@@ -726,9 +726,9 @@ Or pass `--delete-original` to do this automatically. Use `--dry-run` to preview
 
 If you use NEBULA in your research, please cite:
 
-> NEBULA: navigating protein embedding space across the eukaryote tree of life.
->
-> *pre-print at doi: https://doi.org/10.64898/2026.12.14.774072*
+NEBULA: navigating protein embedding space across the eukaryote tree of life.
+
+*pre-print at doi: https://doi.org/10.64898/2026.12.14.774072*
 
 Belén Carbonetto<sup>1</sup>, Daniela Burnes<sup>1</sup>, Hafssa El Hany Milada<sup>1</sup>, Íñigo de Martín-Agirre<sup>2</sup>,  Emma Rion<sup>1</sup>, Ana Rojas<sup>3</sup>, Aureliano Bombarely<sup>2</sup> & Rosa Fernández<sup>1</sup>
 
